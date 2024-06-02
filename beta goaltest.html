@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Goal Tracker</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+        }
+        .goal {
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin-bottom: 10px;
+            position: relative;
+        }
+        .milestone, .step {
+            margin-left: 20px;
+        }
+        .milestone {
+            border: 1px solid #eee;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+        .step {
+            border: 1px solid #ccc;
+            padding: 5px;
+            margin-bottom: 5px;
+            background-color: #f9f9f9;
+            cursor: move;
+            position: relative;
+        }
+        .step.completed {
+            background-color: #d4edda;
+            text-decoration: line-through;
+        }
+        #goals-container {
+            position: relative;
+        }
+        .progress-bar {
+            width: 100%;
+            background-color: #f3f3f3;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        .progress-bar-fill {
+            height: 20px;
+            background-color: #4caf50;
+            width: 0;
+            text-align: center;
+            color: white;
+            line-height: 20px;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jsPlumb/2.15.5/jsplumb.min.js"></script>
+</head>
+<body>
+    <h1>Goal Tracker</h1>
+
+    <div>
+        <h2>Add Goal</h2>
+        <form id="goal-form">
+            <label for="title">Title:</label><br>
+            <input type="text" id="title" name="title" required><br>
+            <label for="description">Description:</label><br>
+            <input type="text" id="description" name="description" required><br>
+            <label for="deadline">Deadline:</label><br>
+            <input type="date" id="deadline" name="deadline" required><br>
+            <label for="category">Category:</label><br>
+            <input type="text" id="category" name="category" required><br><br>
+            <button type="button" onclick="addGoal()">Add Goal</button>
+        </form>
+    </div>
+
+    <div>
+        <h2>Goals</h2>
+        <div id="goals-container"></div>
+    </div>
+
+    <script>
+        const goals = [];
+        let stepCount = 0;
+
+        function addGoal() {
+            const title = document.getElementById('title').value;
+            const description = document.getElementById('description').value;
+            const deadline = document.getElementById('deadline').value;
+            const category = document.getElementById('category').value;
+
+            const goal = {
+                title: title,
+                description: description,
+                deadline: deadline,
+                category: category,
+                milestones: []
+            };
+
+            goals.push(goal);
+            displayGoals();
+            document.getElementById('goal-form').reset();
+        }
+
+        function displayGoals() {
+            const goalsContainer = document.getElementById('goals-container');
+            goalsContainer.innerHTML = '';
+
+            goals.forEach((goal, goalIndex) => {
+                const goalDiv = document.createElement('div');
+                goalDiv.className = 'goal';
+                const completedSteps = goal.milestones.reduce((acc, milestone) => acc + milestone.steps.filter(step => step.completed).length, 0);
+                const totalSteps = goal.milestones.reduce((acc, milestone) => acc + milestone.steps.length, 0);
+                const completionPercentage = totalSteps === 0 ? 0 : Math.round((completedSteps / totalSteps) * 100);
+
+                goalDiv.innerHTML = `
+                    <h3>${goal.title}</h3>
+                    <p><strong>Description:</strong> ${goal.description}</p>
+                    <p><strong>Deadline:</strong> ${goal.deadline}</p>
+                    <p><strong>Category:</strong> ${goal.category}</p>
+                    <div class="progress-bar">
+                        <div class="progress-bar-fill" style="width: ${completionPercentage}%;">${completionPercentage}%</div>
+                    </div>
+                    <div>
+                        <h4>Milestones</h4>
+                        <div id="milestones-${goalIndex}">
+                            ${goal.milestones.map((milestone, milestoneIndex) => `
+                                <div class="milestone">
+                                    <p>${milestone.title}</p>
+                                    <div id="steps-container-${goalIndex}-${milestoneIndex}" class="steps-container">
+                                        ${milestone.steps.map(step => `
+                                            <div id="${step.id}" class="step ${step.completed ? 'completed' : ''}">
+                                                <p>${step.text}</p>
+                                                <textarea id="notes-${step.id}" placeholder="Add notes">${step.notes}</textarea>
+                                                <button onclick="markStepCompleted(${goalIndex}, ${milestoneIndex}, '${step.id}')">
+                                                    ${step.completed ? 'Completed' : 'Mark as Completed'}
+                                                </button>
+                                            </div>
+                                        `).join('')}
+                                    </div>
+                                    <input type="text" id="step-input-${goalIndex}-${milestoneIndex}" placeholder="Add a step">
+                                    <button onclick="addStep(${goalIndex}, ${milestoneIndex})">Add Step</button>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <input type="text" id="milestone-input-${goalIndex}" placeholder="Add a milestone">
+                        <button onclick="addMilestone(${goalIndex})">Add Milestone</button>
+                    </div>
+                `;
+                goalsContainer.appendChild(goalDiv);
+            });
+
+            // Initialize jsPlumb
+            jsPlumb.reset();
+            goals.forEach((goal, goalIndex) => {
+                goal.milestones.forEach((milestone, milestoneIndex) => {
+                    milestone.steps.forEach(step => {
+                        jsPlumb.draggable(step.id);
+                    });
+                });
+            });
+        }
+
+        function addMilestone(goalIndex) {
+            const milestoneInput = document.getElementById(`milestone-input-${goalIndex}`);
+            const milestoneTitle = milestoneInput.value;
+
+            if (milestoneTitle) {
+                const milestone = {
+                    title: milestoneTitle,
+                    steps: []
+                };
+                goals[goalIndex].milestones.push(milestone);
+                milestoneInput.value = '';
+                displayGoals();
+            }
+        }
+
+        function addStep(goalIndex, milestoneIndex) {
+            const stepInput = document.getElementById(`step-input-${goalIndex}-${milestoneIndex}`);
+            const stepText = stepInput.value;
+
+            if (stepText) {
+                const stepId = `step-${goalIndex}-${milestoneIndex}-${stepCount++}`;
+                const step = {
+                    id: stepId,
+                    text: stepText,
+                    notes: '',
+                    completed: false
+                };
+                goals[goalIndex].milestones[milestoneIndex].steps.push(step);
+                stepInput.value = '';
+                displayGoals();
+                renderStep(step, goalIndex, milestoneIndex);
+            }
+        }
+
+        function renderStep(step, goalIndex, milestoneIndex) {
+            const stepsContainer = document.getElementById(`steps-container-${goalIndex}-${milestoneIndex}`);
+            const stepDiv = document.createElement('div');
+            stepDiv.id = step.id;
+            stepDiv.className = 'step';
+            stepDiv.innerHTML = `
+                <p>${step.text}</p>
+                <textarea id="notes-${step.id}" placeholder="Add notes">${step.notes}</textarea>
+                <button onclick="markStepCompleted(${goalIndex}, ${milestoneIndex}, '${step.id}')">Mark as Completed</button>
+            `;
+            stepsContainer.appendChild(stepDiv);
+
+            jsPlumb.draggable(step.id);
+        }
+
+        function markStepCompleted(goalIndex, milestoneIndex, stepId) {
+            const step = goals[goalIndex].milestones[milestoneIndex].steps.find(step => step.id === stepId);
+            if (step) {
+                step.completed = !step.completed;
+                step.notes = document.getElementById(`notes-${stepId}`).value;
+                displayGoals();
+            }
+        }
+    </script>
+</body>
+</html>
